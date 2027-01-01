@@ -1,0 +1,54 @@
+name: Android APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Accept Android licenses
+        run: |
+          ./android-sdk/cmdline-tools/tools/bin/sdkmanager --licenses
+          echo "y" | ./android-sdk/cmdline-tools/tools/bin/sdkmanager "platforms;android-33"
+        env:
+          ANDROID_HOME: ./android-sdk
+
+      - name: Install Android SDK
+        run: |
+          mkdir -p android-sdk/cmdline-tools
+          cd android-sdk/cmdline-tools
+          wget https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip
+          unzip commandlinetools-linux-10406996_latest.zip
+          mv bin/lib/linux /usr/lib/jvm/temurin-17/bin/ 2>/dev/null || true
+        env:
+          ANDROID_SDK_ROOT: ./android-sdk
+
+      - name: Set up ANDROID_HOME
+        run: |
+          export ANDROID_HOME=./android-sdk
+          export PATH=$ANDROID_HOME/cmdline-tools/bin:$PATH
+          sdkmanager "platforms;android-33" --install
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-download
+          path: app/build/outputs/apk/debug/*.apk
