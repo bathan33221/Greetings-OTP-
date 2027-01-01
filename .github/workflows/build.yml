@@ -3,7 +3,10 @@ name: Android APK Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -19,35 +22,51 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept Android licenses
-        run: echo "y" | sdkmanager --licenses 2>&1
-        env:
-          ANDROID_CMDLINES: ${{ runner.toolcache.path }}~/Android/Sdk/cmdline-tools/latest/bin
-
-      - name: Install Android SDK Components
+      - name: Install Android command-line tools and SDK
+        shell: bash
         run: |
-          ANDROID_ROOT=$HOME/Android/Sdk
-          mkdir -p $ANDROID_ROOT/cmdline-tools/latest
-          cd $ANDROID_ROOT/cmdline-tools/latest
-          curl -o cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip"
-          unzip cmdline-tools.zip
-          rm cmdline-tools.zip
-          YES | $ANDROID_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2" 2>&1
+          set -euo pipefail
+          SDK_ROOT="$HOME/Android/Sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 -o android-cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
+          mkdir -p android-tools-unpack
+          unzip -q android-cmdline-tools.zip -d android-tools-unpack
+          rm -rf "$SDK_ROOT/cmdline-tools/latest"
+          mv android-tools-unpack/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
 
-      - name: Set up PATH
+      - name: Install Gradle 8.2
+        shell: bash
         run: |
-          echo "$HOME/Android/Sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$HOME/Android/Sdk/platform-tools" >> $GITHUB_PATH
-          echo "$HOME/Android/Sdk/build-tools/33.0.2" >> $GITHUB_PATH
+          set -euo pipefail
+          curl -fL --retry 3 -o "$RUNNER_TEMP/gradle.zip" "https://services.gradle.org/distributions/gradle-8.2-bin.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.2/bin" >> "$GITHUB_PATH"
 
       - name: Build APK
+        shell: bash
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon 2>&1
+          set -euo pipefail
+          gradle --version
+          gradle --no-daemon assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: apk-download
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
