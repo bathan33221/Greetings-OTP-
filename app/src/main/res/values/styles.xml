@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.SAFI" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorAccent">#14524F</item>
+    </style>
+</resources>
