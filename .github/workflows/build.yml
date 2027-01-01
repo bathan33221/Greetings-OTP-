@@ -20,35 +20,34 @@ jobs:
           java-version: '17'
 
       - name: Accept Android licenses
-        run: |
-          ./android-sdk/cmdline-tools/tools/bin/sdkmanager --licenses
-          echo "y" | ./android-sdk/cmdline-tools/tools/bin/sdkmanager "platforms;android-33"
+        run: echo "y" | sdkmanager --licenses 2>&1
         env:
-          ANDROID_HOME: ./android-sdk
+          ANDROID_CMDLINES: ${{ runner.toolcache.path }}~/Android/Sdk/cmdline-tools/latest/bin
 
-      - name: Install Android SDK
+      - name: Install Android SDK Components
         run: |
-          mkdir -p android-sdk/cmdline-tools
-          cd android-sdk/cmdline-tools
-          wget https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip
-          unzip commandlinetools-linux-10406996_latest.zip
-          mv bin/lib/linux /usr/lib/jvm/temurin-17/bin/ 2>/dev/null || true
-        env:
-          ANDROID_SDK_ROOT: ./android-sdk
+          ANDROID_ROOT=$HOME/Android/Sdk
+          mkdir -p $ANDROID_ROOT/cmdline-tools/latest
+          cd $ANDROID_ROOT/cmdline-tools/latest
+          curl -o cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-10406996_latest.zip"
+          unzip cmdline-tools.zip
+          rm cmdline-tools.zip
+          YES | $ANDROID_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2" 2>&1
 
-      - name: Set up ANDROID_HOME
+      - name: Set up PATH
         run: |
-          export ANDROID_HOME=./android-sdk
-          export PATH=$ANDROID_HOME/cmdline-tools/bin:$PATH
-          sdkmanager "platforms;android-33" --install
+          echo "$HOME/Android/Sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$HOME/Android/Sdk/platform-tools" >> $GITHUB_PATH
+          echo "$HOME/Android/Sdk/build-tools/33.0.2" >> $GITHUB_PATH
 
       - name: Build APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon 2>&1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: apk-download
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
